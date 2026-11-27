@@ -51,9 +51,13 @@
     button.danger:hover { background: var(--danger); color: #fff; }
 
     #authScreen { height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
-    .auth-card { width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+    .auth-card { width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
     .brand { font-size: 22px; font-weight: 800; color: var(--accent); }
     .sub { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.4; }
+    .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .auth-tab.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .field-group { display: flex; flex-direction: column; gap: 6px; }
+    .field-group label { font-size: 13px; font-weight: 600; color: var(--muted); }
     .error-text { font-size: 13px; color: var(--danger); min-height: 18px; }
 
     #appScreen { display: none; height: 100vh; grid-template-columns: 290px 1fr; }
@@ -131,11 +135,29 @@
   <section id="authScreen">
     <form class="auth-card" id="authForm">
       <div class="brand">nana web</div>
-      <p class="sub">Введіть свій нік для входу в чат. У кожній вкладці можна використати окремий нік.</p>
-      <label for="authNickInput">Ваш нік</label>
-      <input id="authNickInput" type="text" placeholder="Наприклад, user1" maxlength="24" required />
+      <div class="auth-tabs">
+        <button type="button" class="auth-tab active" data-auth-mode="register">Створити акаунт</button>
+        <button type="button" class="auth-tab" data-auth-mode="login">Увійти</button>
+      </div>
+      <p class="sub" id="authSubtitle">Придумайте унікальний нік та обов’язковий пароль для нового акаунта.</p>
+
+      <div class="field-group">
+        <label for="authNickInput">Нік</label>
+        <input id="authNickInput" type="text" placeholder="Наприклад, user1" maxlength="24" required />
+      </div>
+
+      <div class="field-group">
+        <label for="authPassInput">Пароль</label>
+        <input id="authPassInput" type="password" placeholder="Мінімум 4 символи" minlength="4" maxlength="64" required />
+      </div>
+
+      <div class="field-group" id="confirmPassGroup">
+        <label for="authPassConfirmInput">Підтвердіть пароль</label>
+        <input id="authPassConfirmInput" type="password" placeholder="Повторіть пароль" minlength="4" maxlength="64" required />
+      </div>
+
       <div class="error-text" id="authError"></div>
-      <button type="submit" class="primary">Увійти</button>
+      <button type="submit" class="primary" id="authSubmitBtn">Зареєструватися</button>
     </form>
   </section>
 
@@ -213,6 +235,7 @@
   <script>
     const STORAGE_KEYS = {
       activeNick: 'nana_web_active_nick',
+      activePass: 'nana_web_active_pass',
       theme: 'nana_web_theme',
       userPrefix: 'nana_web_user_'
     };
@@ -220,7 +243,13 @@
     const authScreen = document.getElementById('authScreen');
     const appScreen = document.getElementById('appScreen');
     const authForm = document.getElementById('authForm');
+    const authTabs = document.querySelectorAll('[data-auth-mode]');
+    const authSubtitle = document.getElementById('authSubtitle');
     const authNickInput = document.getElementById('authNickInput');
+    const authPassInput = document.getElementById('authPassInput');
+    const confirmPassGroup = document.getElementById('confirmPassGroup');
+    const authPassConfirmInput = document.getElementById('authPassConfirmInput');
+    const authSubmitBtn = document.getElementById('authSubmitBtn');
     const authError = document.getElementById('authError');
 
     const myNickLabel = document.getElementById('myNickLabel');
@@ -248,7 +277,10 @@
     const logoutBtn = document.getElementById('logoutBtn');
     const themeButtons = document.querySelectorAll('[data-theme-choice]');
 
+    let authMode = 'register';
     let myNick = sessionStorage.getItem(STORAGE_KEYS.activeNick) || '';
+    let myPassword = sessionStorage.getItem(STORAGE_KEYS.activePass) || '';
+    let pendingPassword = '';
     let contacts = [];
     let onlineSet = new Set();
     let activePeer = null;
@@ -256,6 +288,31 @@
     let socket = null;
     let reconnectTimer = null;
     let manualClose = false;
+
+    function setAuthMode(mode) {
+      authMode = mode === 'login' ? 'login' : 'register';
+      authError.textContent = '';
+      authTabs.forEach((tab) => {
+        tab.classList.toggle('active', tab.dataset.authMode === authMode);
+      });
+
+      if (authMode === 'register') {
+        authSubtitle.textContent = 'Придумайте унікальний нік та обов’язковий пароль для нового акаунта.';
+        confirmPassGroup.style.display = 'flex';
+        authPassConfirmInput.required = true;
+        authSubmitBtn.textContent = 'Зареєструватися';
+      } else {
+        authSubtitle.textContent = 'Введіть нік і пароль від уже створеного акаунта.';
+        confirmPassGroup.style.display = 'none';
+        authPassConfirmInput.required = false;
+        authPassConfirmInput.value = '';
+        authSubmitBtn.textContent = 'Увійти';
+      }
+    }
+
+    authTabs.forEach((tab) => {
+      tab.addEventListener('click', () => setAuthMode(tab.dataset.authMode));
+    });
 
     function getUserStorageKey(nick) {
       return `${STORAGE_KEYS.userPrefix}${String(nick || '').trim().toLowerCase()}`;
@@ -334,10 +391,11 @@
       deleteChatBtn.style.display = activePeer ? 'inline-block' : 'none';
     }
 
-    function registerOnSocket(nick) {
-      const clean = String(nick || '').trim();
-      if (!clean || !isConnected()) return false;
-      socket.send(JSON.stringify({ type: 'register', nick: clean }));
+    function sendAuthPacket(type, nick, password) {
+      const cleanNick = String(nick || '').trim();
+      if (!cleanNick || !password || !isConnected()) return false;
+      pendingPassword = password;
+      socket.send(JSON.stringify({ type, nick: cleanNick, password }));
       return true;
     }
 
@@ -376,7 +434,14 @@
     function showAppUI(nick) {
       const isNickChanged = myNick.toLowerCase() !== nick.toLowerCase();
       myNick = nick;
+      if (pendingPassword) {
+        myPassword = pendingPassword;
+        pendingPassword = '';
+      }
       sessionStorage.setItem(STORAGE_KEYS.activeNick, myNick);
+      if (myPassword) {
+        sessionStorage.setItem(STORAGE_KEYS.activePass, myPassword);
+      }
 
       if (isNickChanged || (contacts.length === 0 && conversations.size === 0)) {
         loadUserState(myNick);
@@ -399,6 +464,24 @@
       }
     }
 
+    function resetToAuthScreen() {
+      sessionStorage.removeItem(STORAGE_KEYS.activeNick);
+      sessionStorage.removeItem(STORAGE_KEYS.activePass);
+      myNick = '';
+      myPassword = '';
+      pendingPassword = '';
+      contacts = [];
+      conversations.clear();
+      clearActivePeerUI();
+      appScreen.classList.remove('active');
+      authScreen.style.display = 'flex';
+      authNickInput.value = '';
+      authPassInput.value = '';
+      authPassConfirmInput.value = '';
+      setAuthMode('login');
+      authNickInput.focus();
+    }
+
     function getWsUrl() {
       const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const host = window.location.host || 'localhost:8080';
@@ -418,8 +501,8 @@
       socket.addEventListener('open', () => {
         connStatus.textContent = 'Онлайн';
         updateComposerState();
-        if (myNick) {
-          registerOnSocket(myNick);
+        if (myNick && myPassword) {
+          sendAuthPacket('login', myNick, myPassword);
         }
       });
 
@@ -447,21 +530,17 @@
         if (payload.type === 'auth_ok') {
           showAppUI(payload.nick);
         } else if (payload.type === 'auth_error') {
+          pendingPassword = '';
           if (settingsModal.classList.contains('open')) {
             settingsError.textContent = payload.message;
           } else {
+            if (appScreen.classList.contains('active')) {
+              resetToAuthScreen();
+            }
             authError.textContent = payload.message;
           }
         } else if (payload.type === 'logged_out') {
-          sessionStorage.removeItem(STORAGE_KEYS.activeNick);
-          myNick = '';
-          contacts = [];
-          conversations.clear();
-          clearActivePeerUI();
-          appScreen.classList.remove('active');
-          authScreen.style.display = 'flex';
-          authNickInput.value = '';
-          authNickInput.focus();
+          resetToAuthScreen();
         } else if (payload.type === 'presence') {
           onlineSet = new Set((payload.online || []).map((n) => String(n).toLowerCase()));
           renderContacts();
@@ -661,13 +740,29 @@
     authForm.addEventListener('submit', (e) => {
       e.preventDefault();
       const nick = authNickInput.value.trim();
-      if (!nick) return;
+      const password = authPassInput.value;
+      const confirmPass = authPassConfirmInput.value;
       authError.textContent = '';
 
+      if (!nick) {
+        authError.textContent = 'Введіть нік.';
+        return;
+      }
+
+      if (!password || password.length < 4) {
+        authError.textContent = 'Пароль обов’язковий (мінімум 4 символи).';
+        return;
+      }
+
+      if (authMode === 'register' && password !== confirmPass) {
+        authError.textContent = 'Паролі не збігаються.';
+        return;
+      }
+
       if (isConnected()) {
-        registerOnSocket(nick);
+        sendAuthPacket(authMode, nick, password);
       } else {
-        authError.textContent = 'Немає з’єднання із сервером. Перевірте, чи запущено node server.js.';
+        authError.textContent = 'Немає з’єднання із сервером. Перевірте, чи запущено сервер.';
       }
     });
 
@@ -724,7 +819,7 @@
         settingsError.textContent = 'Немає з’єднання із сервером.';
         return;
       }
-      registerOnSocket(nextNick);
+      socket.send(JSON.stringify({ type: 'change_nick', nick: nextNick }));
     });
 
     logoutBtn.addEventListener('click', () => {
@@ -732,22 +827,16 @@
       if (isConnected()) {
         socket.send(JSON.stringify({ type: 'logout' }));
       } else {
-        sessionStorage.removeItem(STORAGE_KEYS.activeNick);
-        myNick = '';
-        contacts = [];
-        conversations.clear();
-        clearActivePeerUI();
-        appScreen.classList.remove('active');
-        authScreen.style.display = 'flex';
-        authNickInput.value = '';
-        authNickInput.focus();
+        resetToAuthScreen();
       }
     });
 
-    if (myNick) {
+    if (myNick && myPassword) {
       loadUserState(myNick);
       authNickInput.value = myNick;
       showAppUI(myNick);
+    } else {
+      setAuthMode('register');
     }
 
     connectSocket();

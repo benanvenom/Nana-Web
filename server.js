@@ -1,10 +1,12 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const WebSocket = require('ws');
 
 const PORT = process.env.PORT || 8080;
 const HISTORY_FILE = path.join(__dirname, 'messages.json');
+const USERS_FILE = path.join(__dirname, 'users.json');
 
 let messageHistory = [];
 try {
@@ -18,10 +20,44 @@ try {
   messageHistory = [];
 }
 
+let usersStore = {};
+try {
+  if (fs.existsSync(USERS_FILE)) {
+    const raw = fs.readFileSync(USERS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      usersStore = parsed;
+    }
+  }
+} catch (err) {
+  console.error('Помилка читання users.json:', err);
+  usersStore = {};
+}
+
 function saveHistoryToFile() {
   fs.writeFile(HISTORY_FILE, JSON.stringify(messageHistory, null, 2), (err) => {
     if (err) console.error('Помилка збереження messages.json:', err);
   });
+}
+
+function saveUsersToFile() {
+  fs.writeFile(USERS_FILE, JSON.stringify(usersStore, null, 2), (err) => {
+    if (err) console.error('Помилка збереження users.json:', err);
+  });
+}
+
+function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return { salt, hash };
+}
+
+function verifyPassword(password, userRecord) {
+  if (!userRecord || !userRecord.salt || !userRecord.hash) return false;
+  const derived = crypto.scryptSync(password, userRecord.salt, 64).toString('hex');
+  return crypto.timingSafeEqual(
+    Buffer.from(derived, 'hex'),
+    Buffer.from(userRecord.hash, 'hex')
+  );
 }
 
 const server = http.createServer((req, res) => {
@@ -104,20 +140,70 @@ wss.on('connection', (ws) => {
 
     if (!data || typeof data.type !== 'string') return;
 
-    if (data.type === 'register') {
+    if (data.type === 'register' || data.type === 'login') {
       const nick = normalizeNick(data.nick);
+      const password = typeof data.password === 'string' ? data.password : '';
+
       if (!nick) {
         sendJson(ws, { type: 'auth_error', message: 'Введіть коректний нік.' });
         return;
       }
 
-      const key = nick.toLowerCase();
-      const existing = clientsByNick.get(key);
-
-      if (existing && existing.ws !== ws && existing.ws.readyState === WebSocket.OPEN) {
+      if (password.length < 4) {
         sendJson(ws, {
           type: 'auth_error',
-          message: `Нік "${existing.nick}" уже зайнятий в іншій вкладці.`
+          message: 'Пароль обов’язковий (мінімум 4 символи).'
+        });
+        return;
+      }
+
+      const key = nick.toLowerCase();
+      const existingUser = usersStore[key];
+
+      if (data.type === 'register') {
+        if (existingUser) {
+          sendJson(ws, {
+            type: 'auth_error',
+            message: `Нік "${existingUser.nick}" уже зареєстрований. Перемкніться на «Вхід».`
+          });
+          return;
+        }
+
+        const { salt, hash } = hashPassword(password);
+        usersStore[key] = {
+          nick,
+          salt,
+          hash,
+          createdAt: new Date().toISOString()
+        };
+        saveUsersToFile();
+      } else {
+        if (!existingUser) {
+          sendJson(ws, {
+            type: 'auth_error',
+            message: 'Акаунт із таким ніком не знайдено. Створіть новий акаунт.'
+          });
+          return;
+        }
+
+        if (!verifyPassword(password, existingUser)) {
+          sendJson(ws, {
+            type: 'auth_error',
+            message: 'Невірний пароль.'
+          });
+          return;
+        }
+      }
+
+      const activeSession = clientsByNick.get(key);
+      if (
+        activeSession &&
+        activeSession.ws !== ws &&
+        activeSession.ws.readyState === WebSocket.OPEN
+      ) {
+        sendJson(ws, {
+          type: 'auth_error',
+          message: `Акаунт "${usersStore[key].nick}" уже відкритий в іншій вкладці або пристрої.`
         });
         return;
       }
@@ -129,12 +215,49 @@ wss.on('connection', (ws) => {
         }
       }
 
-      ws.nick = nick;
+      const canonicalNick = usersStore[key].nick;
+      ws.nick = canonicalNick;
       ws.nickKey = key;
-      clientsByNick.set(key, { ws, nick });
+      clientsByNick.set(key, { ws, nick: canonicalNick });
 
-      sendJson(ws, { type: 'auth_ok', nick });
+      sendJson(ws, { type: 'auth_ok', nick: canonicalNick });
       sendUserHistory(ws, key);
+      broadcastPresence();
+      return;
+    }
+
+    if (data.type === 'change_nick') {
+      if (!ws.nick || !ws.nickKey) {
+        sendJson(ws, { type: 'auth_error', message: 'Спочатку увійдіть у свій акаунт.' });
+        return;
+      }
+
+      const nextNick = normalizeNick(data.nick);
+      if (!nextNick) {
+        sendJson(ws, { type: 'auth_error', message: 'Нік не може бути порожнім.' });
+        return;
+      }
+
+      const nextKey = nextNick.toLowerCase();
+      if (nextKey !== ws.nickKey && usersStore[nextKey]) {
+        sendJson(ws, { type: 'auth_error', message: 'Цей нік уже зайнятий.' });
+        return;
+      }
+
+      const currentUser = usersStore[ws.nickKey];
+      if (!currentUser) return;
+
+      delete usersStore[ws.nickKey];
+      currentUser.nick = nextNick;
+      usersStore[nextKey] = currentUser;
+      saveUsersToFile();
+
+      clientsByNick.delete(ws.nickKey);
+      ws.nick = nextNick;
+      ws.nickKey = nextKey;
+      clientsByNick.set(nextKey, { ws, nick: nextNick });
+
+      sendJson(ws, { type: 'auth_ok', nick: nextNick });
       broadcastPresence();
       return;
     }
