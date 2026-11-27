@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="uk" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>nana web</title>
+  <style>
+    :root[data-theme="dark"] {
+      --bg: #111317;
+      --panel: #181b20;
+      --panel-2: #20242b;
+      --border: #2c313a;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #3b82f6;
+      --accent-hover: #2563eb;
+      --bubble-in: #22262e;
+      --bubble-out: #2563eb;
+      --bubble-out-text: #ffffff;
+      --online: #22c55e;
+      --danger: #ef4444;
+    }
+
+    :root[data-theme="light"] {
+      --bg: #f4f6f9;
+      --panel: #ffffff;
+      --panel-2: #eef1f5;
+      --border: #dce1e8;
+      --text: #111827;
+      --muted: #6b7280;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --bubble-in: #eef1f5;
+      --bubble-out: #2563eb;
+      --bubble-out-text: #ffffff;
+      --online: #16a34a;
+      --danger: #dc2626;
+    }
+
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; height: 100vh; background: var(--bg); color: var(--text); overflow: hidden; }
+    button, input { font-size: 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--panel-2); color: var(--text); outline: none; }
+    input { padding: 10px 12px; }
+    input:focus { border-color: var(--accent); }
+    button { padding: 10px 14px; cursor: pointer; font-weight: 600; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+    button.ghost:hover:not(:disabled) { background: var(--border); }
+    button.danger { background: transparent; border-color: var(--danger); color: var(--danger); padding: 6px 10px; font-size: 12px; }
+    button.danger:hover { background: var(--danger); color: #fff; }
+
+    #authScreen { height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+    .auth-card { width: 100%; max-width: 380px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 24px; display: flex; flex-direction: column; gap: 14px; }
+    .brand { font-size: 22px; font-weight: 800; color: var(--accent); }
+    .sub { font-size: 13px; color: var(--muted); margin: 0; line-height: 1.4; }
+    .error-text { font-size: 13px; color: var(--danger); min-height: 18px; }
+
+    #appScreen { display: none; height: 100vh; grid-template-columns: 290px 1fr; }
+    #appScreen.active { display: grid; }
+
+    aside { background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+    .sidebar-top { padding: 14px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .me-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .me-nick { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .conn-status { font-size: 12px; color: var(--muted); }
+
+    .add-contact-form { padding: 12px 14px; border-bottom: 1px solid var(--border); display: flex; gap: 8px; }
+    .add-contact-form input { flex: 1; min-width: 0; padding: 8px 10px; }
+    .add-contact-form button { padding: 8px 12px; }
+
+    .contacts-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+    .contact-item { padding: 10px 12px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; border: 1px solid transparent; }
+    .contact-item:hover { background: var(--panel-2); }
+    .contact-item.active { background: var(--panel-2); border-color: var(--accent); }
+    .contact-left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+    .contact-right { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+    .dot.online { background: var(--online); }
+    .contact-name { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .del-chat-icon {
+      padding: 2px 6px;
+      font-size: 12px;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 6px;
+      opacity: 0;
+      transition: opacity 0.15s, color 0.15s, background 0.15s;
+    }
+    .contact-item:hover .del-chat-icon,
+    .contact-item.active .del-chat-icon {
+      opacity: 1;
+    }
+    .del-chat-icon:hover {
+      background: var(--danger);
+      color: #fff;
+    }
+
+    main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .chat-header { padding: 14px 18px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .chat-header-info { min-width: 0; }
+    .peer-title { font-weight: 700; font-size: 15px; }
+    .peer-sub { font-size: 12px; color: var(--muted); }
+
+    #messages { flex: 1; overflow-y: auto; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+    .empty-state { margin: auto; text-align: center; color: var(--muted); max-width: 320px; font-size: 14px; line-height: 1.5; }
+    .msg { max-width: 70%; padding: 10px 12px; border-radius: 10px; background: var(--bubble-in); word-break: break-word; }
+    .msg.mine { align-self: flex-end; background: var(--bubble-out); color: var(--bubble-out-text); }
+    .msg.sys { align-self: center; background: transparent; color: var(--muted); font-size: 12px; padding: 4px 8px; }
+    .meta { font-size: 11px; opacity: 0.75; margin-bottom: 4px; }
+
+    .msg-form { padding: 12px 18px; background: var(--panel); border-top: 1px solid var(--border); display: flex; gap: 10px; }
+    .msg-form input { flex: 1; }
+
+    .modal-backdrop { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.55); align-items: center; justify-content: center; padding: 16px; z-index: 20; }
+    .modal-backdrop.open { display: flex; }
+    .modal { width: 100%; max-width: 400px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 16px; }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; }
+    .modal-head h3 { margin: 0; font-size: 16px; }
+    .setting-row { display: flex; flex-direction: column; gap: 8px; }
+    .setting-label { font-size: 13px; font-weight: 600; color: var(--muted); }
+    .theme-switch { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .theme-btn.active { border-color: var(--accent); background: var(--accent); color: #fff; }
+    .modal-actions { display: flex; justify-content: space-between; gap: 8px; padding-top: 6px; }
+  </style>
+</head>
+<body>
+
+  <section id="authScreen">
+    <form class="auth-card" id="authForm">
+      <div class="brand">nana web</div>
+      <p class="sub">Введіть свій нік для входу в чат. У кожній вкладці можна використати окремий нік.</p>
+      <label for="authNickInput">Ваш нік</label>
+      <input id="authNickInput" type="text" placeholder="Наприклад, user1" maxlength="24" required />
+      <div class="error-text" id="authError"></div>
+      <button type="submit" class="primary">Увійти</button>
+    </form>
+  </section>
+
+  <section id="appScreen">
+    <aside>
+      <div class="sidebar-top">
+        <div class="me-info">
+          <span class="me-nick" id="myNickLabel">@user</span>
+          <span class="conn-status" id="connStatus">Підключення...</span>
+        </div>
+        <button type="button" class="ghost" id="openSettingsBtn" title="Налаштування">⚙️</button>
+      </div>
+
+      <form class="add-contact-form" id="addContactForm">
+        <input id="contactNickInput" type="text" placeholder="Додати за ніком..." maxlength="24" required />
+        <button type="submit" class="primary">+</button>
+      </form>
+
+      <div class="contacts-list" id="contactsList"></div>
+    </aside>
+
+    <main>
+      <div class="chat-header">
+        <div class="chat-header-info">
+          <div class="peer-title" id="activePeerTitle">Оберіть або додайте контакт</div>
+          <div class="peer-sub" id="activePeerSub">Ліворуч можна додати співрозмовника за ніком</div>
+        </div>
+        <button type="button" class="danger" id="deleteChatBtn" style="display: none;">Видалити чат</button>
+      </div>
+
+      <div id="messages">
+        <div class="empty-state" id="emptyState">
+          Додайте контакт за ніком зліва або оберіть контакт зі списку, щоб почати листування в <strong>nana web</strong>.
+        </div>
+      </div>
+
+      <form class="msg-form" id="msgForm">
+        <input id="msgInput" type="text" placeholder="Напишіть повідомлення..." autocomplete="off" disabled required />
+        <button type="submit" class="primary" id="sendBtn" disabled>Надіслати</button>
+      </form>
+    </main>
+  </section>
+
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>Налаштування nana web</h3>
+        <button type="button" class="ghost" id="closeSettingsBtn">✕</button>
+      </div>
+
+      <div class="setting-row">
+        <span class="setting-label">Тема оформлення</span>
+        <div class="theme-switch">
+          <button type="button" class="theme-btn" data-theme-choice="dark">🌙 Темна</button>
+          <button type="button" class="theme-btn" data-theme-choice="light">☀️ Світла</button>
+        </div>
+      </div>
+
+      <div class="setting-row">
+        <label class="setting-label" for="changeNickInput">Змінити нік</label>
+        <div style="display:flex; gap:8px;">
+          <input id="changeNickInput" type="text" maxlength="24" style="flex:1;" />
+          <button type="button" class="primary" id="saveNickBtn">Зберегти</button>
+        </div>
+        <div class="error-text" id="settingsError"></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="ghost" id="logoutBtn">Вийти</button>
+        <button type="button" class="primary" id="doneSettingsBtn">Готово</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEYS = {
+      activeNick: 'nana_web_active_nick',
+      theme: 'nana_web_theme',
+      userPrefix: 'nana_web_user_'
+    };
+
+    const authScreen = document.getElementById('authScreen');
+    const appScreen = document.getElementById('appScreen');
+    const authForm = document.getElementById('authForm');
+    const authNickInput = document.getElementById('authNickInput');
+    const authError = document.getElementById('authError');
+
+    const myNickLabel = document.getElementById('myNickLabel');
+    const connStatus = document.getElementById('connStatus');
+    const addContactForm = document.getElementById('addContactForm');
+    const contactNickInput = document.getElementById('contactNickInput');
+    const contactsList = document.getElementById('contactsList');
+
+    const activePeerTitle = document.getElementById('activePeerTitle');
+    const activePeerSub = document.getElementById('activePeerSub');
+    const deleteChatBtn = document.getElementById('deleteChatBtn');
+    const messagesEl = document.getElementById('messages');
+    const emptyState = document.getElementById('emptyState');
+    const msgForm = document.getElementById('msgForm');
+    const msgInput = document.getElementById('msgInput');
+    const sendBtn = document.getElementById('sendBtn');
+
+    const settingsModal = document.getElementById('settingsModal');
+    const openSettingsBtn = document.getElementById('openSettingsBtn');
+    const closeSettingsBtn = document.getElementById('closeSettingsBtn');
+    const doneSettingsBtn = document.getElementById('doneSettingsBtn');
+    const changeNickInput = document.getElementById('changeNickInput');
+    const saveNickBtn = document.getElementById('saveNickBtn');
+    const settingsError = document.getElementById('settingsError');
+    const logoutBtn = document.getElementById('logoutBtn');
+    const themeButtons = document.querySelectorAll('[data-theme-choice]');
+
+    let myNick = sessionStorage.getItem(STORAGE_KEYS.activeNick) || '';
+    let contacts = [];
+    let onlineSet = new Set();
+    let activePeer = null;
+    const conversations = new Map();
+    let socket = null;
+    let reconnectTimer = null;
+    let manualClose = false;
+
+    function getUserStorageKey(nick) {
+      return `${STORAGE_KEYS.userPrefix}${String(nick || '').trim().toLowerCase()}`;
+    }
+
+    function saveUserState() {
+      if (!myNick) return;
+      const convObj = {};
+      for (const [peerKey, msgs] of conversations.entries()) {
+        convObj[peerKey] = msgs;
+      }
+      try {
+        localStorage.setItem(getUserStorageKey(myNick), JSON.stringify({
+          contacts,
+          conversations: convObj,
+          activePeer
+        }));
+      } catch {}
+    }
+
+    function loadUserState(nick) {
+      contacts = [];
+      conversations.clear();
+      activePeer = null;
+      if (!nick) return;
+
+      try {
+        const raw = localStorage.getItem(getUserStorageKey(nick));
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.contacts)) {
+          contacts = parsed.contacts;
+        }
+        if (parsed.conversations && typeof parsed.conversations === 'object') {
+          for (const [peerKey, msgs] of Object.entries(parsed.conversations)) {
+            if (Array.isArray(msgs)) {
+              conversations.set(peerKey, msgs);
+            }
+          }
+        }
+        if (typeof parsed.activePeer === 'string' && parsed.activePeer) {
+          activePeer = parsed.activePeer;
+        }
+      } catch {}
+    }
+
+    function applyTheme(theme) {
+      const valid = theme === 'light' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', valid);
+      try {
+        localStorage.setItem(STORAGE_KEYS.theme, valid);
+      } catch {}
+      themeButtons.forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.themeChoice === valid);
+      });
+    }
+
+    let savedTheme = 'dark';
+    try {
+      savedTheme = localStorage.getItem(STORAGE_KEYS.theme) || 'dark';
+    } catch {}
+    applyTheme(savedTheme);
+
+    themeButtons.forEach((btn) => {
+      btn.addEventListener('click', () => applyTheme(btn.dataset.themeChoice));
+    });
+
+    function isConnected() {
+      return socket && socket.readyState === WebSocket.OPEN;
+    }
+
+    function updateComposerState() {
+      const canSend = Boolean(activePeer && isConnected() && myNick);
+      msgInput.disabled = !canSend;
+      sendBtn.disabled = !canSend;
+      deleteChatBtn.style.display = activePeer ? 'inline-block' : 'none';
+    }
+
+    function registerOnSocket(nick) {
+      const clean = String(nick || '').trim();
+      if (!clean || !isConnected()) return false;
+      socket.send(JSON.stringify({ type: 'register', nick: clean }));
+      return true;
+    }
+
+    function clearActivePeerUI() {
+      activePeer = null;
+      activePeerTitle.textContent = 'Оберіть або додайте контакт';
+      activePeerSub.textContent = 'Ліворуч можна додати співрозмовника за ніком';
+      updateComposerState();
+      renderMessages();
+    }
+
+    function deleteChat(peer) {
+      const peerKey = String(peer || '').toLowerCase();
+      if (!peerKey) return;
+
+      contacts = contacts.filter((c) => c.toLowerCase() !== peerKey);
+      conversations.delete(peerKey);
+
+      if (isConnected()) {
+        socket.send(JSON.stringify({ type: 'delete_chat', peer }));
+      }
+
+      if (activePeer && activePeer.toLowerCase() === peerKey) {
+        if (contacts.length > 0) {
+          selectPeer(contacts[0]);
+        } else {
+          clearActivePeerUI();
+          renderContacts();
+        }
+      } else {
+        renderContacts();
+      }
+      saveUserState();
+    }
+
+    function showAppUI(nick) {
+      const isNickChanged = myNick.toLowerCase() !== nick.toLowerCase();
+      myNick = nick;
+      sessionStorage.setItem(STORAGE_KEYS.activeNick, myNick);
+
+      if (isNickChanged || (contacts.length === 0 && conversations.size === 0)) {
+        loadUserState(myNick);
+      }
+
+      myNickLabel.textContent = `@${myNick}`;
+      changeNickInput.value = myNick;
+      authError.textContent = '';
+      settingsError.textContent = '';
+      authScreen.style.display = 'none';
+      appScreen.classList.add('active');
+      renderContacts();
+
+      if (activePeer && contacts.some((c) => c.toLowerCase() === activePeer.toLowerCase())) {
+        selectPeer(activePeer);
+      } else if (contacts.length > 0) {
+        selectPeer(contacts[0]);
+      } else {
+        clearActivePeerUI();
+      }
+    }
+
+    function getWsUrl() {
+      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const host = window.location.host || 'localhost:8080';
+      return `${protocol}//${host}`;
+    }
+
+    function connectSocket() {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      manualClose = false;
+
+      connStatus.textContent = 'Підключення...';
+      socket = new WebSocket(getWsUrl());
+
+      socket.addEventListener('open', () => {
+        connStatus.textContent = 'Онлайн';
+        updateComposerState();
+        if (myNick) {
+          registerOnSocket(myNick);
+        }
+      });
+
+      socket.addEventListener('close', () => {
+        connStatus.textContent = 'Відключено';
+        updateComposerState();
+        if (!manualClose) {
+          reconnectTimer = setTimeout(connectSocket, 2000);
+        }
+      });
+
+      socket.addEventListener('error', () => {
+        connStatus.textContent = 'Помилка з’єднання';
+        updateComposerState();
+      });
+
+      socket.addEventListener('message', (event) => {
+        let payload;
+        try {
+          payload = JSON.parse(event.data);
+        } catch {
+          return;
+        }
+
+        if (payload.type === 'auth_ok') {
+          showAppUI(payload.nick);
+        } else if (payload.type === 'auth_error') {
+          if (settingsModal.classList.contains('open')) {
+            settingsError.textContent = payload.message;
+          } else {
+            authError.textContent = payload.message;
+          }
+        } else if (payload.type === 'logged_out') {
+          sessionStorage.removeItem(STORAGE_KEYS.activeNick);
+          myNick = '';
+          contacts = [];
+          conversations.clear();
+          clearActivePeerUI();
+          appScreen.classList.remove('active');
+          authScreen.style.display = 'flex';
+          authNickInput.value = '';
+          authNickInput.focus();
+        } else if (payload.type === 'presence') {
+          onlineSet = new Set((payload.online || []).map((n) => String(n).toLowerCase()));
+          renderContacts();
+          if (activePeer) {
+            activePeerSub.textContent = onlineSet.has(activePeer.toLowerCase()) ? 'В мережі' : 'Офлайн';
+          }
+        } else if (payload.type === 'history') {
+          const serverMsgs = Array.isArray(payload.messages) ? payload.messages : [];
+          if (serverMsgs.length > 0) {
+            conversations.clear();
+            for (const m of serverMsgs) {
+              const isMine = myNick && String(m.from).toLowerCase() === myNick.toLowerCase();
+              const peerName = isMine ? m.to : m.from;
+              const peerKey = String(peerName).toLowerCase();
+
+              if (!contacts.some((c) => c.toLowerCase() === peerKey)) {
+                contacts.push(peerName);
+              }
+
+              pushMessage(peerKey, {
+                kind: 'dm',
+                sender: m.from,
+                text: m.text,
+                time: m.time,
+                mine: isMine
+              }, false);
+            }
+            saveUserState();
+            renderContacts();
+            if (!activePeer && contacts.length > 0) {
+              selectPeer(contacts[0]);
+            } else {
+              renderMessages();
+            }
+          }
+        } else if (payload.type === 'dm') {
+          const isMine = myNick && String(payload.from).toLowerCase() === myNick.toLowerCase();
+          const peerName = isMine ? payload.to : payload.from;
+          const peerKey = String(peerName).toLowerCase();
+
+          if (!contacts.some((c) => c.toLowerCase() === peerKey)) {
+            contacts.push(peerName);
+            renderContacts();
+          }
+
+          pushMessage(peerKey, {
+            kind: 'dm',
+            sender: payload.from,
+            text: payload.text,
+            time: payload.time,
+            mine: isMine
+          }, true);
+
+          if (activePeer && activePeer.toLowerCase() === peerKey) {
+            renderMessages();
+          }
+        } else if (payload.type === 'system' && payload.peer) {
+          const peerKey = String(payload.peer).toLowerCase();
+          pushMessage(peerKey, {
+            kind: 'sys',
+            text: payload.time ? `${payload.text} (${payload.time})` : payload.text
+          }, true);
+          if (activePeer && activePeer.toLowerCase() === peerKey) {
+            renderMessages();
+          }
+        }
+      });
+    }
+
+    function addContact(nick) {
+      const clean = String(nick || '').trim();
+      if (!clean) return;
+      if (myNick && clean.toLowerCase() === myNick.toLowerCase()) return;
+
+      const exists = contacts.some((c) => c.toLowerCase() === clean.toLowerCase());
+      if (!exists) {
+        contacts.push(clean);
+      }
+      renderContacts();
+      selectPeer(clean);
+    }
+
+    function renderContacts() {
+      contactsList.innerHTML = '';
+      if (contacts.length === 0) {
+        const hint = document.createElement('div');
+        hint.className = 'sub';
+        hint.style.padding = '12px';
+        hint.textContent = 'Контактів поки немає. Додайте когось за ніком вище.';
+        contactsList.appendChild(hint);
+        return;
+      }
+
+      for (const peer of contacts) {
+        const isOnline = onlineSet.has(peer.toLowerCase());
+        const isActive = activePeer && activePeer.toLowerCase() === peer.toLowerCase();
+
+        const item = document.createElement('div');
+        item.className = `contact-item${isActive ? ' active' : ''}`;
+        item.addEventListener('click', () => selectPeer(peer));
+
+        const left = document.createElement('div');
+        left.className = 'contact-left';
+
+        const dot = document.createElement('span');
+        dot.className = `dot${isOnline ? ' online' : ''}`;
+
+        const name = document.createElement('span');
+        name.className = 'contact-name';
+        name.textContent = peer;
+
+        left.append(dot, name);
+
+        const right = document.createElement('div');
+        right.className = 'contact-right';
+
+        const statusTag = document.createElement('span');
+        statusTag.className = 'peer-sub';
+        statusTag.textContent = isOnline ? 'в мережі' : 'офлайн';
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'del-chat-icon';
+        delBtn.title = 'Видалити чат';
+        delBtn.textContent = '✕';
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          deleteChat(peer);
+        });
+
+        right.append(statusTag, delBtn);
+        item.append(left, right);
+        contactsList.appendChild(item);
+      }
+    }
+
+    function selectPeer(peer) {
+      activePeer = peer;
+      saveUserState();
+      const isOnline = onlineSet.has(peer.toLowerCase());
+      activePeerTitle.textContent = peer;
+      activePeerSub.textContent = isOnline ? 'В мережі' : 'Офлайн';
+      updateComposerState();
+      if (!msgInput.disabled) {
+        msgInput.focus();
+      }
+      renderContacts();
+      renderMessages();
+    }
+
+    function pushMessage(peerKey, entry, shouldSave = true) {
+      if (!conversations.has(peerKey)) {
+        conversations.set(peerKey, []);
+      }
+      conversations.get(peerKey).push(entry);
+      if (shouldSave) {
+        saveUserState();
+      }
+    }
+
+    function renderMessages() {
+      messagesEl.innerHTML = '';
+      if (!activePeer) {
+        messagesEl.appendChild(emptyState);
+        return;
+      }
+
+      const list = conversations.get(activePeer.toLowerCase()) || [];
+      if (list.length === 0) {
+        const startHint = document.createElement('div');
+        startHint.className = 'empty-state';
+        startHint.textContent = `Почніть листування з ${activePeer}.`;
+        messagesEl.appendChild(startHint);
+        return;
+      }
+
+      for (const m of list) {
+        const div = document.createElement('div');
+        if (m.kind === 'sys') {
+          div.className = 'msg sys';
+          div.textContent = m.text;
+        } else {
+          div.className = `msg${m.mine ? ' mine' : ''}`;
+          const meta = document.createElement('div');
+          meta.className = 'meta';
+          meta.textContent = `${m.sender} • ${m.time}`;
+          const body = document.createElement('div');
+          body.textContent = m.text;
+          div.append(meta, body);
+        }
+        messagesEl.appendChild(div);
+      }
+
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    authForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nick = authNickInput.value.trim();
+      if (!nick) return;
+      authError.textContent = '';
+
+      if (isConnected()) {
+        registerOnSocket(nick);
+      } else {
+        authError.textContent = 'Немає з’єднання із сервером. Перевірте, чи запущено node server.js.';
+      }
+    });
+
+    addContactForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      addContact(contactNickInput.value);
+      contactNickInput.value = '';
+    });
+
+    deleteChatBtn.addEventListener('click', () => {
+      if (activePeer) {
+        deleteChat(activePeer);
+      }
+    });
+
+    msgForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const text = msgInput.value.trim();
+      if (!text || !activePeer || !isConnected()) return;
+
+      socket.send(JSON.stringify({
+        type: 'dm',
+        to: activePeer,
+        text
+      }));
+
+      msgInput.value = '';
+      msgInput.focus();
+    });
+
+    function toggleModal(open) {
+      settingsModal.classList.toggle('open', open);
+      settingsError.textContent = '';
+      if (open) changeNickInput.value = myNick;
+    }
+
+    openSettingsBtn.addEventListener('click', () => toggleModal(true));
+    closeSettingsBtn.addEventListener('click', () => toggleModal(false));
+    doneSettingsBtn.addEventListener('click', () => toggleModal(false));
+    settingsModal.addEventListener('click', (e) => {
+      if (e.target === settingsModal) toggleModal(false);
+    });
+
+    saveNickBtn.addEventListener('click', () => {
+      const nextNick = changeNickInput.value.trim();
+      settingsError.textContent = '';
+      if (!nextNick) {
+        settingsError.textContent = 'Нік не може бути порожнім.';
+        return;
+      }
+      if (nextNick === myNick) return;
+
+      if (!isConnected()) {
+        settingsError.textContent = 'Немає з’єднання із сервером.';
+        return;
+      }
+      registerOnSocket(nextNick);
+    });
+
+    logoutBtn.addEventListener('click', () => {
+      toggleModal(false);
+      if (isConnected()) {
+        socket.send(JSON.stringify({ type: 'logout' }));
+      } else {
+        sessionStorage.removeItem(STORAGE_KEYS.activeNick);
+        myNick = '';
+        contacts = [];
+        conversations.clear();
+        clearActivePeerUI();
+        appScreen.classList.remove('active');
+        authScreen.style.display = 'flex';
+        authNickInput.value = '';
+        authNickInput.focus();
+      }
+    });
+
+    if (myNick) {
+      loadUserState(myNick);
+      authNickInput.value = myNick;
+      showAppUI(myNick);
+    }
+
+    connectSocket();
+  </script>
+</body>
+</html>
