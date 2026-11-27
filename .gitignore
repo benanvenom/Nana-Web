@@ -1,4 +1,5 @@
 node_modules/
 messages.json
+users.json
 .env
-echo ".DS_Store" >> .gitignore
+.DS_Store
